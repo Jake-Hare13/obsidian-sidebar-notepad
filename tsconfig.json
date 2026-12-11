@@ -1,0 +1,17 @@
+{
+	"compilerOptions": {
+		"inlineSourceMap": true,
+		"inlineSources": true,
+		"module": "ESNext",
+		"target": "ES2020",
+		"allowJs": true,
+		"noImplicitAny": true,
+		"strict": true,
+		"moduleResolution": "bundler",
+		"importHelpers": false,
+		"isolatedModules": true,
+		"skipLibCheck": true,
+		"lib": ["DOM", "ES2021"]
+	},
+	"include": ["src/**/*.ts"]
+}
