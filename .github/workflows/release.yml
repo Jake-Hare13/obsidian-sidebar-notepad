@@ -1,0 +1,63 @@
+name: Release
+
+# Obsidian installs plugins from GitHub releases whose tag equals manifest.json's version
+# (e.g. 1.4.0, no "v"). This publishes one whenever manifest.json changes on main, or when
+# run by hand from the Actions tab. Versions that are already released are skipped.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "manifest.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./manifest.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.version.outputs.exists != 'true'
+        run: npm ci
+
+      - name: Build
+        if: steps.version.outputs.exists != 'true'
+        run: npm run build
+
+      - name: Package
+        if: steps.version.outputs.exists != 'true'
+        run: |
+          mkdir -p dist
+          # Files at the top level of the zip, ready to drop into .obsidian/plugins/notepad-sidebar/
+          zip -j "dist/notepad-sidebar-${VERSION}.zip" main.js manifest.json styles.css
+
+      - name: Publish release
+        if: steps.version.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" \
+            main.js manifest.json styles.css "dist/notepad-sidebar-${VERSION}.zip" \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --generate-notes
