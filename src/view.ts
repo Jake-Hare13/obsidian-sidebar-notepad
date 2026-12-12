@@ -60,6 +60,7 @@ import { LanguageModal, OpenFileModal, askSavePath, choose, prompt } from "./mod
 import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu, setCssVars } from "./ui";
 import { appInternals, menuDom } from "./internals";
+import { BottomInset } from "./bottom-inset";
 import { nonMarkdownProblems } from "./compat";
 import { appendToToday, buildDailyEntry, dailyNotesAvailable } from "./daily-note";
 
@@ -109,6 +110,10 @@ export class NotepadView extends ItemView {
 
 	get editor(): EditorView | null {
 		return this.pane?.editor ?? null;
+	}
+	/** The editor that has keyboard focus (either split pane), else the active one. */
+	private focusedEditor(): EditorView | null {
+		return [this.pane, this.other].find((p) => p?.editor?.hasFocus)?.editor ?? this.editor;
 	}
 	files!: FilesPanel;
 	private states = new Map<string, EditorState>();
@@ -244,6 +249,8 @@ export class NotepadView extends ItemView {
 		this.applyChrome();
 		this.applyMode();
 		this.updateStatus(true);
+
+		if (Platform.isMobile) new BottomInset(this, root, this.app.workspace, () => this.focusedEditor()).start();
 
 		this.resizeObserver = new ResizeObserver(() => this.onResize());
 		this.resizeObserver.observe(this.bodyEl);
