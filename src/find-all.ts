@@ -80,7 +80,7 @@ export class FindAllPanel {
 				this.close();
 			} else if (e.key === "Enter") {
 				e.preventDefault();
-				(this.listEl.querySelector(".np-findall-hit") as HTMLElement | null)?.click();
+				this.listEl.querySelector<HTMLElement>(".np-findall-hit")?.click();
 			}
 		});
 		const toggle = (icon: string, label: string) => {

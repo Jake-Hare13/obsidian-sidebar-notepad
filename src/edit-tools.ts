@@ -24,8 +24,8 @@ export type LineOp = keyof typeof LINE_OPS;
 export const CASE_OPS = {
 	upper: (s: string) => s.toUpperCase(),
 	lower: (s: string) => s.toLowerCase(),
-	title: (s: string) => s.toLowerCase().replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (_m, p, c) => p + c.toUpperCase()),
-	sentence: (s: string) => s.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (_m, p, c) => p + c.toUpperCase()),
+	title: (s: string) => s.toLowerCase().replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (_m: string, p: string, c: string) => p + c.toUpperCase()),
+	sentence: (s: string) => s.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (_m: string, p: string, c: string) => p + c.toUpperCase()),
 	invert: (s: string) => [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join(""),
 };
 export type CaseOp = keyof typeof CASE_OPS;
@@ -56,13 +56,20 @@ export function minifyJson(text: string): string {
 function parseJson(text: string): unknown {
 	try {
 		return JSON.parse(text);
-	} catch (e) {
+	} catch {
 		// Engines differ in whether they report a position, so find it ourselves.
 		const p = jsonErrorOffset(text);
 		const before = text.slice(0, p);
 		const line = before.split("\n").length;
 		const col = p - before.lastIndexOf("\n");
 		throw new Error(`Invalid JSON at line ${line}, column ${col}`);
+	}
+}
+
+/** Thrown inside the scanner to stop at the first error. */
+class JsonStop extends Error {
+	constructor(readonly pos: number) {
+		super("JSON syntax error");
 	}
 }
 
@@ -73,7 +80,7 @@ export function jsonErrorOffset(t: string): number {
 		while (i < t.length && " \t\n\r".includes(t[i])) i++;
 	};
 	const fail = (): never => {
-		throw i;
+		throw new JsonStop(i);
 	};
 	const value = (): void => {
 		ws();
@@ -130,8 +137,8 @@ export function jsonErrorOffset(t: string): number {
 		value();
 		ws();
 		if (i < t.length) fail();
-	} catch (pos) {
-		return typeof pos === "number" ? Math.min(pos, t.length) : 0;
+	} catch (e) {
+		return e instanceof JsonStop ? Math.min(e.pos, t.length) : 0;
 	}
 	return 0;
 }

@@ -59,6 +59,7 @@ import { COLOR_SCHEMES } from "./settings";
 import { LanguageModal, OpenFileModal, askSavePath, choose, prompt } from "./modals";
 import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu, setCssVars } from "./ui";
+import { appInternals, menuDom } from "./internals";
 import { nonMarkdownProblems } from "./compat";
 import { appendToToday, buildDailyEntry, dailyNotesAvailable } from "./daily-note";
 
@@ -252,7 +253,7 @@ export class NotepadView extends ItemView {
 
 	async onClose() {
 		this.flush();
-		this.plugin.persistNow();
+		void this.plugin.persistNow();
 		this.resizeObserver?.disconnect();
 		for (const t of this.autosaveTimers.values()) window.clearTimeout(t);
 		for (const p of [this.pane, this.other]) {
@@ -305,12 +306,12 @@ export class NotepadView extends ItemView {
 		bar.createDiv({ cls: "np-toolbar-sep" });
 		this.toolbarButton(bar, "file-plus", "New tab (Ctrl/Cmd+N)", () => this.newTab());
 		item("folder-open", "Open vault file (Ctrl/Cmd+O)", "Open vault file…", () => this.openFilePicker(), 7);
-		this.toolbarButton(bar, "save", "Save (Ctrl/Cmd+S)", () => this.saveTab(this.activeTab.id, false));
+		this.toolbarButton(bar, "save", "Save (Ctrl/Cmd+S)", () => void this.saveTab(this.activeTab.id, false));
 		item("download", "Download a copy", "Download a copy", () => this.download(), 3, "arrow-down");
-		item("copy", "Copy all", "Copy all", () => this.copyAll(), 4);
-		item("link", "Copy reference (a link to this file for other notes)", "Copy reference", () => this.copyReference(this.activeTab.id), 6);
+		item("copy", "Copy all", "Copy all", () => void this.copyAll(), 4);
+		item("link", "Copy reference (a link to this file for other notes)", "Copy reference", () => void this.copyReference(this.activeTab.id), 6);
 		bar.createDiv({ cls: "np-toolbar-sep" });
-		this.wrapBtn = item("wrap-text", "Word wrap", "Toggle word wrap", () => this.toggleSetting("wordWrap"), 2);
+		this.wrapBtn = item("wrap-text", "Word wrap", "Toggle word wrap", () => void this.toggleSetting("wordWrap"), 2);
 		this.toolsBtn = item("wrench", "Tools: lines, case, format, highlight, bookmarks, compare…", "Tools…", () => this.showToolsMenu(), 8);
 		this.splitBtn = item("rows-2", "Split view (Ctrl/Cmd+\\)", "Toggle split view", () => this.toggleSplit(), 5, "columns");
 		this.searchBtn = item("search", "Find and replace (Ctrl/Cmd+F)", "Find and replace", () => this.toggleSearch(), 1);
@@ -366,7 +367,7 @@ export class NotepadView extends ItemView {
 		this.followEl = this.statusEl.createSpan({ cls: "np-follow-badge", attr: { "aria-label": "Following file changes. Click to stop." } });
 		icon(this.followEl.createSpan(), "activity", "eye");
 		this.followEl.createSpan({ text: "Following" });
-		this.followEl.addEventListener("click", () => this.toggleFollow(this.activeTab.id));
+		this.followEl.addEventListener("click", () => void this.toggleFollow(this.activeTab.id));
 		this.fileEl = this.statusEl.createSpan({ cls: "np-status-item np-status-file" });
 		this.registerDomEvent(this.posEl, "click", () => this.goToLine());
 		this.posEl.setAttr("aria-label", "Go to line (Ctrl/Cmd+G)");
@@ -438,7 +439,7 @@ export class NotepadView extends ItemView {
 			complete: autocompletion({ override: [completeAnyWord], activateOnTyping: s.wordCompletion, icons: false, maxRenderedOptions: 30 }),
 			minimap: s.showMinimap
 				? showMinimap.compute(["doc"], () => ({
-						create: () => ({ dom: document.createElement("div") }),
+						create: () => ({ dom: createDiv() }),
 						displayText: "blocks" as const,
 						showOverlay: "mouse-over" as const,
 				  }))
@@ -565,7 +566,7 @@ export class NotepadView extends ItemView {
 		tab.cursor = ed.state.selection.main.head;
 		tab.styleTokens = ed.state.field(styleTokensField, false);
 		tab.bookmarks = bookmarkedLines(ed.state);
-		if (!pane!.el.hasClass("is-preview")) tab.scrollTop = ed.scrollDOM.scrollTop;
+		if (!pane?.el.hasClass("is-preview")) tab.scrollTop = ed.scrollDOM.scrollTop;
 		this.states.set(tab.id, ed.state);
 	}
 
@@ -699,18 +700,18 @@ export class NotepadView extends ItemView {
 		el.addEventListener("click", (e) => {
 			if ((e.target as HTMLElement).closest(".np-tab-close")) {
 				e.stopPropagation();
-				this.closeTab(id);
+				void this.closeTab(id);
 			} else if (e.altKey) this.showInOtherPane(id);
 			else this.switchTab(id);
 		});
 		el.addEventListener("auxclick", (e) => {
 			if (e.button === 1) {
 				e.preventDefault();
-				this.closeTab(id);
+				void this.closeTab(id);
 			}
 		});
 		el.addEventListener("dblclick", (e) => {
-			if (!(e.target as HTMLElement).closest(".np-tab-close")) this.renameTab(id);
+			if (!(e.target as HTMLElement).closest(".np-tab-close")) void this.renameTab(id);
 		});
 		el.addEventListener("contextmenu", (e) => {
 			e.preventDefault();
@@ -956,7 +957,7 @@ export class NotepadView extends ItemView {
 		const now = Date.now();
 		if (now - this.lastSaveRequest < 400) return; // Scope + CM keymap may both fire
 		this.lastSaveRequest = now;
-		this.saveTab(this.activeTab.id, saveAs);
+		void this.saveTab(this.activeTab.id, saveAs);
 	}
 
 	async saveTab(id: string, saveAs: boolean): Promise<boolean> {
@@ -1024,7 +1025,7 @@ export class NotepadView extends ItemView {
 			return;
 		}
 		const url = URL.createObjectURL(new Blob([tab.content], { type: "text/plain;charset=utf-8" }));
-		const a = document.body.createEl("a", { attr: { href: url, download: name } });
+		const a = activeDocument.body.createEl("a", { attr: { href: url, download: name } });
 		a.click();
 		a.remove();
 		window.setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -1154,7 +1155,7 @@ export class NotepadView extends ItemView {
 	}
 
 	openFilePicker() {
-		new OpenFileModal(this.app, (f) => this.openFile(f)).open();
+		new OpenFileModal(this.app, (f) => void this.openFile(f)).open();
 	}
 
 	async openFile(file: TFile) {
@@ -1247,7 +1248,7 @@ export class NotepadView extends ItemView {
 		m.addItem((i) => i.setSection("close").setTitle("Close other tabs").setIcon("x-circle").onClick(() => this.closeOthers(tab.id)));
 		m.addItem((i) =>
 			i.setSection("settings").setTitle("Notepad settings").setIcon("settings").onClick(() => {
-				const setting = (this.app as any).setting;
+				const setting = appInternals(this.app).setting;
 				setting?.open?.();
 				setting?.openTabById?.(this.plugin.manifest.id);
 			})
@@ -1344,7 +1345,7 @@ export class NotepadView extends ItemView {
 			if (!a) return;
 			e.preventDefault();
 			const href = a.getAttribute("data-href") ?? a.getAttribute("href") ?? "";
-			this.app.workspace.openLinkText(href, this.activeTab.filePath ?? "", Keymap.isModEvent(e));
+			void this.app.workspace.openLinkText(href, this.activeTab.filePath ?? "", Keymap.isModEvent(e));
 		});
 		this.registerDomEvent(previewEl, "dblclick", () => this.setPreview(false));
 		return pane;
@@ -1599,9 +1600,6 @@ export class NotepadView extends ItemView {
 			new Notice("Switch to Source view to edit.");
 			return;
 		}
-		if (this.activeTab.follow && !(fn as any).readOnlyOk) {
-			// Navigation works in follow mode; edits are blocked by the read-only state anyway.
-		}
 		fn(this.editor);
 		this.editor.focus();
 	}
@@ -1754,7 +1752,7 @@ export class NotepadView extends ItemView {
 					.setTitle(t ? `Style ${i + 1}: "${t.text.length > 24 ? t.text.slice(0, 24) + "…" : t.text}" (${counts[i]})` : `Highlight with style ${i + 1}  (Alt+${i + 1})`)
 					.setIcon("circle")
 					.onClick(() => this.withEditor((v) => void (styleToken(v, i) || new Notice("Put the cursor on a word or select some text first."))));
-				(item as any).dom?.addClass?.(`np-style-item-${i + 1}`);
+				menuDom(item)?.addClass(`np-style-item-${i + 1}`);
 			});
 		}
 	}

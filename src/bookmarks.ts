@@ -5,9 +5,7 @@ import { Decoration, EditorView, GutterMarker, gutter } from "@codemirror/view";
 
 class BookmarkMarker extends GutterMarker {
 	toDOM() {
-		const el = document.createElement("div");
-		el.className = "np-bookmark";
-		return el;
+		return createDiv({ cls: "np-bookmark" });
 	}
 }
 const marker = new BookmarkMarker();

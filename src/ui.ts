@@ -1,10 +1,11 @@
 import { Menu, getIconIds, setIcon } from "obsidian";
+import { menuDom } from "./internals";
 
 /** A Menu that always uses Obsidian's own styling, even when "Native menus" is on. */
 export function newMenu(): Menu {
 	const m = new Menu();
-	if (typeof (m as any).setUseNativeMenu === "function") m.setUseNativeMenu(false);
-	(m as any).dom?.addClass?.("np-menu");
+	m.setUseNativeMenu(false);
+	menuDom(m)?.addClass("np-menu");
 	return m;
 }
 
@@ -31,9 +32,7 @@ export function appIcon(): string {
 	return cachedAppIcon;
 }
 
-/** Set CSS custom properties (uses Obsidian's setCssProps, with a fallback for older builds). */
+/** Set CSS custom properties on an element. */
 export function setCssVars(el: HTMLElement, props: Record<string, string>) {
-	const anyEl = el as any;
-	if (typeof anyEl.setCssProps === "function") anyEl.setCssProps(props);
-	else for (const k in props) el.style.setProperty(k, props[k]);
+	el.setCssProps(props);
 }

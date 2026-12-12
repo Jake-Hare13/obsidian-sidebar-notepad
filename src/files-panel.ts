@@ -278,7 +278,7 @@ export class FilesPanel {
 
 		// Lazily count lines/words (cached by mtime).
 		if (!(cached && cached.mtime === f.stat.mtime) && f.stat.size < 2_000_000) {
-			this.plugin.app.vault.cachedRead(f).then((text) => {
+			void this.plugin.app.vault.cachedRead(f).then((text) => {
 				const parsed = this.plugin.parseFile(f, text);
 				const st: Stats = {
 					mtime: f.stat.mtime,

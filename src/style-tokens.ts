@@ -41,10 +41,15 @@ export const styleTokensField = StateField.define<StyleSlots>({
 function normalize(v: unknown): StyleSlots {
 	const out = emptySlots();
 	if (Array.isArray(v))
-		v.slice(0, STYLE_COUNT).forEach((t, i) => {
-			if (t && typeof t.text === "string" && t.text) out[i] = { text: t.text, caseSensitive: !!t.caseSensitive, wholeWord: !!t.wholeWord };
+		(v as unknown[]).slice(0, STYLE_COUNT).forEach((t, i) => {
+			if (isStoredToken(t)) out[i] = { text: t.text, caseSensitive: !!t.caseSensitive, wholeWord: !!t.wholeWord };
 		});
 	return out;
+}
+
+/** Saved tab data is untrusted JSON: accept only well-formed tokens. */
+function isStoredToken(t: unknown): t is { text: string; caseSensitive?: unknown; wholeWord?: unknown } {
+	return typeof t === "object" && t !== null && typeof (t as { text?: unknown }).text === "string" && (t as { text: string }).text !== "";
 }
 
 function sameToken(a: StyleToken, b: StyleToken) {

@@ -52,7 +52,8 @@ export default class NotepadSidebarPlugin extends Plugin {
 		const data = ((await this.loadData()) ?? {}) as PluginData;
 		this.settings = { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
 		this.settings.openTarget = normalizeTarget(this.settings.openTarget);
-		delete (this.settings as any).customOpenCommand;
+		// "customOpenCommand" belonged to the removed external-app launchers.
+		Reflect.deleteProperty(this.settings, "customOpenCommand");
 		this.session = this.sanitizeSession(data.session);
 
 		this.registerView(VIEW_TYPE_NOTEPAD, (leaf) => new NotepadView(leaf, this));
@@ -61,12 +62,12 @@ export default class NotepadSidebarPlugin extends Plugin {
 		this.addSettingTab(new NotepadSettingTab(this.app, this));
 		this.addRibbonIcon(appIcon(), "Open notepad", () => this.activateView());
 
-		this.addCommand({ id: "open", name: "Open notepad sidebar", callback: () => this.activateView() });
+		this.addCommand({ id: "open", name: "Open", callback: () => this.activateView() });
 		this.addCommand({ id: "new-tab", name: "New tab", callback: async () => (await this.activateView())?.newTab() });
 		this.addCommand({
 			id: "open-file",
 			name: "Open vault file in notepad",
-			callback: () => new OpenFileModal(this.app, (f) => this.openFileInNotepad(f)).open(),
+			callback: () => new OpenFileModal(this.app, (f) => void this.openFileInNotepad(f)).open(),
 		});
 		this.addCommand({
 			id: "save-tab",
@@ -109,7 +110,7 @@ export default class NotepadSidebarPlugin extends Plugin {
 			checkCallback: (checking) => {
 				const f = this.app.workspace.getActiveFile();
 				if (!f || !this.isOpenable(f)) return false;
-				if (!checking) this.openFileInNotepad(f);
+				if (!checking) void this.openFileInNotepad(f);
 				return true;
 			},
 		});
@@ -142,7 +143,7 @@ export default class NotepadSidebarPlugin extends Plugin {
 	}
 
 	onunload() {
-		this.persistNow();
+		void this.persistNow();
 	}
 
 	// ───────────────────────────── session & persistence ─────────────────────────────
@@ -150,7 +151,7 @@ export default class NotepadSidebarPlugin extends Plugin {
 	private sanitizeSession(raw?: SessionData): SessionData {
 		const tabs = (raw?.tabs ?? [])
 			.filter((t) => t && typeof t.id === "string")
-			.map((t) => ({
+			.map((t): NotepadTab => ({
 				id: t.id,
 				title: t.title || "untitled",
 				content: typeof t.content === "string" ? t.content : "",
@@ -159,7 +160,7 @@ export default class NotepadSidebarPlugin extends Plugin {
 				fenced: !!t.fenced,
 				dirty: !!t.dirty,
 				preview: !!t.preview,
-				eol: (t.eol === "CRLF" ? "CRLF" : "LF") as "LF" | "CRLF",
+				eol: t.eol === "CRLF" ? "CRLF" : "LF",
 				follow: !!t.follow && !!t.filePath,
 				styleTokens: t.styleTokens,
 				bookmarks: Array.isArray(t.bookmarks) ? t.bookmarks.filter((n: unknown) => typeof n === "number") : [],

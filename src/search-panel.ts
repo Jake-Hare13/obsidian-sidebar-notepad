@@ -135,7 +135,7 @@ class NotepadSearchPanel implements Panel {
 					this.searchInput.value = e.value.search;
 					this.replaceInput.value = e.value.replace;
 					this.syncToggles();
-					if (document.activeElement === this.searchInput) this.searchInput.select();
+					if (activeDocument.activeElement === this.searchInput) this.searchInput.select();
 					if (e.value.replace) this.setReplaceOpen(true, false);
 					queryChanged = true;
 				}

@@ -1,4 +1,5 @@
 import type { App } from "obsidian";
+import { appInternals, vaultConfig } from "./internals";
 
 /**
  * Checks for the two Obsidian settings that make non-Markdown files (.txt, .sh, …) invisible:
@@ -8,22 +9,22 @@ import type { App } from "obsidian";
  */
 
 export function detectAllExtensions(app: App): boolean | null {
-	const v = (app.vault as any).getConfig?.("showUnsupportedFiles");
+	const v = vaultConfig(app.vault).getConfig?.("showUnsupportedFiles");
 	return typeof v === "boolean" ? v : null;
 }
 
 /** Turn on "Detect all file extensions". Returns false if this Obsidian build doesn't allow it. */
 export function enableDetectAllExtensions(app: App): boolean {
-	const vault = app.vault as any;
-	if (typeof vault.setConfig !== "function") return false;
-	vault.setConfig("showUnsupportedFiles", true);
+	const config = vaultConfig(app.vault);
+	if (typeof config.setConfig !== "function") return false;
+	config.setConfig("showUnsupportedFiles", true);
 	return detectAllExtensions(app) === true;
 }
 
 export type SyncState = "not-used" | "other-on" | "other-off" | "unknown";
 
 export function syncState(app: App): SyncState {
-	const sync = (app as any).internalPlugins?.plugins?.sync;
+	const sync = appInternals(app).internalPlugins?.plugins?.sync;
 	if (!sync?.enabled) return "not-used";
 	const types = sync.instance?.allowTypes;
 	const has = (v: string) => (types instanceof Set ? types.has(v) : Array.isArray(types) ? types.includes(v) : null);
@@ -33,7 +34,7 @@ export function syncState(app: App): SyncState {
 }
 
 export function openSettingsTab(app: App, id: "file" | "sync") {
-	const setting = (app as any).setting;
+	const setting = appInternals(app).setting;
 	setting?.open?.();
 	setting?.openTabById?.(id);
 }
