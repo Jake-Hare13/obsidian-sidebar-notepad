@@ -199,7 +199,7 @@ export class NotepadSettingTab extends PluginSettingTab {
 			.setName("Font size")
 			.setDesc("In pixels.")
 			.addSlider((sl) =>
-				sl.setLimits(9, 28, 1).setValue(s.fontSize).setDynamicTooltip().onChange(async (v) => {
+				sl.setLimits(9, 28, 1).setValue(s.fontSize).onChange(async (v) => {
 					s.fontSize = v;
 					await save();
 				})
@@ -208,7 +208,7 @@ export class NotepadSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Line height")
 			.addSlider((sl) =>
-				sl.setLimits(1.0, 2.2, 0.1).setValue(s.lineHeight).setDynamicTooltip().onChange(async (v) => {
+				sl.setLimits(1.0, 2.2, 0.1).setValue(s.lineHeight).onChange(async (v) => {
 					s.lineHeight = Math.round(v * 10) / 10;
 					await save();
 				})
@@ -350,7 +350,7 @@ export class NotepadSettingTab extends PluginSettingTab {
 					this.pendingFolder = final;
 					if (txt.getValue() !== final) txt.setValue(final);
 				};
-				txt.inputEl.addEventListener("blur", commit);
+				txt.inputEl.addEventListener("blur", () => void commit());
 				txt.inputEl.addEventListener("keydown", (e) => {
 					if (e.key === "Enter") {
 						e.preventDefault();

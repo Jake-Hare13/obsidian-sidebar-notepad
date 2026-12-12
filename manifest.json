@@ -1,7 +1,7 @@
 {
 	"id": "notepad-sidebar",
 	"name": "Notepad Sidebar",
-	"version": "1.4.1",
+	"version": "1.4.2",
 	"minAppVersion": "1.7.2",
 	"description": "Keep a tabbed scratchpad in the sidebar with syntax highlighting, split view, compare, word highlights, bookmarks, and tabs that persist across restarts.",
 	"author": "Jake Hare",

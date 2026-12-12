@@ -1,8 +1,10 @@
-import { App, TFile } from "obsidian";
-
-/** Obsidian ships moment.js on window (the daily-notes library relies on it too). */
-const now = (): any => (window as any).moment();
+import { App, TFile, moment } from "obsidian";
+import type { Moment } from "moment";
 import { appHasDailyNotesPluginLoaded, createDailyNote, getAllDailyNotes, getDailyNote } from "obsidian-daily-notes-interface";
+
+/** Obsidian's bundled moment.js (the same instance the daily-notes library uses). */
+// obsidian.d.ts types the export as the moment namespace; at runtime it is the callable moment().
+const now = (): Moment => (moment as unknown as () => Moment)();
 
 export interface DailyEntryOptions {
 	text: string;
@@ -93,8 +95,6 @@ export async function getOrCreateTodayNote(): Promise<TFile> {
 
 export async function appendToToday(app: App, entry: string, heading: string): Promise<TFile> {
 	const note = await getOrCreateTodayNote();
-	const vault = app.vault as any;
-	if (typeof vault.process === "function") await vault.process(note, (doc: string) => insertEntry(doc, entry, heading));
-	else await app.vault.modify(note, insertEntry(await app.vault.read(note), entry, heading));
+	await app.vault.process(note, (doc) => insertEntry(doc, entry, heading));
 	return note;
 }

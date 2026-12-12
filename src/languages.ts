@@ -118,7 +118,7 @@ export interface LangDef {
 	ext: string[];
 	/** Language tag used for fenced code blocks in Markdown. */
 	fence: string;
-	parser: StreamParser<any>;
+	parser: StreamParser<unknown>;
 }
 
 export const LANGUAGES: LangDef[] = [
@@ -170,7 +170,7 @@ export function languageExtension(id: string): Extension {
 	const def = getLanguage(id);
 	let ext = cache.get(def.id);
 	if (!ext) {
-		ext = StreamLanguage.define(def.parser as any);
+		ext = StreamLanguage.define(def.parser);
 		cache.set(def.id, ext);
 	}
 	return ext;

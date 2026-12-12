@@ -1,6 +1,7 @@
 import { Keymap, Platform, TFile, getLinkpath, normalizePath } from "obsidian";
 import type NotepadSidebarPlugin from "./main";
 import { OPENABLE_EXTENSIONS } from "./languages";
+import { OpenLinkText, appInternals } from "./internals";
 
 export type OpenTarget = "sidebar" | "obsidian" | "system";
 
@@ -38,46 +39,49 @@ export class OpenRouter {
 	install() {
 		this.installLinkHook();
 		// 1. Clicks in the file explorer (capture phase, before Obsidian handles them).
-		this.plugin.registerDomEvent(document, "click", (evt: MouseEvent) => this.onExplorerClick(evt), { capture: true });
+		this.plugin.registerDomEvent(activeDocument, "click", (evt: MouseEvent) => this.onExplorerClick(evt), { capture: true });
 
 		// 2. Obsidian's fallback for file types it can't open itself (.txt, .sh, …).
-		const app = this.app as any;
-		if (typeof app.openWithDefaultApp === "function") {
-			const original = app.openWithDefaultApp;
-			this.originalOpenWithDefault = (p: string) => original.call(app, p);
-			const self = this;
-			app.openWithDefaultApp = function (path: string) {
-				const f = self.app.vault.getAbstractFileByPath(path);
-				if (f instanceof TFile && self.shouldHandle(f) && self.s.openTarget !== "system") {
-					void self.open(f);
-					return;
-				}
-				return original.apply(this, arguments as any);
-			};
-			this.plugin.register(() => {
-				if (app.openWithDefaultApp !== original) app.openWithDefaultApp = original;
-			});
-		}
+		const app = appInternals(this.app);
+		const original = app.openWithDefaultApp;
+		if (typeof original !== "function") return;
+		this.originalOpenWithDefault = (p: string) => original.call(app, p);
+		const patched = (path: string, ...rest: unknown[]): unknown => {
+			const f = this.app.vault.getAbstractFileByPath(path);
+			if (f instanceof TFile && this.shouldHandle(f) && this.s.openTarget !== "system") {
+				void this.open(f);
+				return undefined;
+			}
+			return (original as (...args: unknown[]) => unknown).call(app, path, ...rest);
+		};
+		app.openWithDefaultApp = patched;
+		this.plugin.register(() => {
+			if (app.openWithDefaultApp === patched) app.openWithDefaultApp = original;
+		});
 	}
 
 	/** Patch link opening so [[links]] to handled files follow the setting. Ctrl/Cmd-click (new tab) is left alone. */
 	installLinkHook() {
-		const ws = this.app.workspace as any;
-		const original = ws.openLinkText;
-		if (typeof original !== "function") return;
-		const self = this;
-		ws.openLinkText = function (linktext: string, sourcePath: string, newLeaf?: unknown) {
+		const ws = this.app.workspace;
+		if (typeof ws.openLinkText !== "function") return;
+		// Keep the exact property (own or inherited) so unloading puts back Obsidian's own function.
+		const ownProp = Object.getOwnPropertyDescriptor(ws, "openLinkText");
+		const original: OpenLinkText = ws.openLinkText.bind(ws);
+		const patched: OpenLinkText = (linktext, sourcePath, newLeaf, openViewState) => {
 			if (!newLeaf && typeof linktext === "string") {
-				const f = self.app.metadataCache.getFirstLinkpathDest(getLinkpath(linktext), sourcePath ?? "");
-				if (f && self.shouldHandle(f)) {
-					void self.open(f);
+				const f = this.app.metadataCache.getFirstLinkpathDest(getLinkpath(linktext), sourcePath ?? "");
+				if (f && this.shouldHandle(f)) {
+					void this.open(f);
 					return Promise.resolve();
 				}
 			}
-			return original.apply(this, arguments as any);
+			return original(linktext, sourcePath, newLeaf, openViewState);
 		};
+		ws.openLinkText = patched;
 		this.plugin.register(() => {
-			if (ws.openLinkText !== original) ws.openLinkText = original;
+			if (ws.openLinkText !== patched) return;
+			if (ownProp) Object.defineProperty(ws, "openLinkText", ownProp);
+			else Reflect.deleteProperty(ws, "openLinkText");
 		});
 	}
 
@@ -124,6 +128,6 @@ export class OpenRouter {
 
 	private openWithSystem(f: TFile) {
 		if (this.originalOpenWithDefault) this.originalOpenWithDefault(f.path);
-		else (this.app as any).openWithDefaultApp?.(f.path);
+		else appInternals(this.app).openWithDefaultApp?.(f.path);
 	}
 }

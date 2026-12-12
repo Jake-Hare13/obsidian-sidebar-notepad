@@ -85,7 +85,7 @@ Replace **only** `main.js`, `manifest.json` and `styles.css` in `.obsidian/plugi
 
 ## Getting started
 
-1. Click the **notebook-with-pen icon** in the left ribbon, or run **Notepad Sidebar: Open notepad sidebar** from the command palette (`Ctrl/Cmd+P`). The notepad opens in the right sidebar.
+1. Click the **notebook-with-pen icon** in the left ribbon, or run **Notepad Sidebar: Open** from the command palette (`Ctrl/Cmd+P`). The notepad opens in the right sidebar.
 2. Start typing in the `new 1` tab. There's nothing to save: it's kept automatically and will be there next time you open Obsidian.
 3. Click the language name in the status bar to choose syntax highlighting.
 4. When you want a real file, press `Ctrl/Cmd+S` to save it into your notes folder (`Notepad/` by default).
@@ -387,7 +387,7 @@ These apply while the notepad is focused. Everywhere else, Obsidian's own hotkey
 
 Search for "Notepad Sidebar" in the command palette. You can assign your own hotkeys to any of these in *Settings → Hotkeys*:
 
-- Open notepad sidebar
+- Open
 - New tab
 - Open vault file in notepad
 - Open current file in notepad
