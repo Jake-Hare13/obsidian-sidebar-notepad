@@ -29,9 +29,8 @@ function capacitorKeyboard(): CapacitorKeyboard | null {
  * that covers or sits under the notepad's bottom.
  */
 export const FADE_MARGIN = 28;
-/** How far up from the bottom we look for floating controls. */
-const SCAN_HEIGHT = 240;
-const SCAN_STEP = 4;
+/** A drawer control taller than this is expanded (e.g. the view switcher's list is open): not a resting bar. */
+const EXPANDED_HEIGHT = 140;
 /** Obsidian's mobile drawer controls (view switcher, file info / sync, nav buttons) across recent versions. */
 const DRAWER_CONTROLS = ".workspace-drawer-tab-options, .workspace-drawer-header, .workspace-drawer-active-tab-header, .workspace-drawer .nav-buttons-container";
 
@@ -40,38 +39,32 @@ function px(v: string): number {
 	return Number.isFinite(n) ? n : 0;
 }
 
-/**
- * Lowest y (viewport px) still uncovered, scanning up from `bottom`: anything at the sample points that
- * isn't part of `root` (and isn't one of its containers) counts as covering it.
- */
-export function uncoveredBottom(root: HTMLElement, bottom: number, doc: Document = activeDocument): number {
-	const r = root.getBoundingClientRect();
-	const xs = [r.left + r.width * 0.25, r.left + r.width * 0.5, r.left + r.width * 0.75];
-	let top = bottom;
-	for (let y = bottom - 1; y > bottom - SCAN_HEIGHT && y > r.top; y -= SCAN_STEP) {
-		for (const x of xs) {
-			const el = doc.elementFromPoint(x, y);
-			if (el && !root.contains(el) && !el.contains(root)) {
-				top = Math.min(top, y);
-				break;
-			}
-		}
-	}
-	return top < bottom ? top - FADE_MARGIN : bottom;
-}
-
-/** Top of Obsidian's drawer controls when they sit at the bottom of the drawer holding `root` (else Infinity). */
-export function drawerControlsTop(root: HTMLElement): number {
+/** Obsidian's drawer controls at the bottom of the drawer that holds `root`. */
+export function drawerControls(root: HTMLElement): HTMLElement[] {
 	const drawer = root.closest(".workspace-drawer");
-	if (!drawer) return Infinity;
+	if (!drawer) return [];
 	const r = root.getBoundingClientRect();
-	let top = Infinity;
+	const out: HTMLElement[] = [];
 	drawer.querySelectorAll<HTMLElement>(DRAWER_CONTROLS).forEach((el) => {
 		if (el.contains(root) || root.contains(el)) return;
 		const c = el.getBoundingClientRect();
 		// Only controls at the bottom of the drawer (below the notepad's top half) count.
-		if (c.height > 0 && c.width > 0 && c.top > r.top + r.height / 2) top = Math.min(top, c.top);
+		if (c.height > 0 && c.width > 0 && c.bottom > r.top + r.height / 2) out.push(el);
 	});
+	return out;
+}
+
+/**
+ * Top of the resting drawer controls (Infinity if none), or null while one is expanded (a popup list is open):
+ * measuring then would treat the open list as a permanent bar.
+ */
+export function drawerControlsTop(controls: HTMLElement[]): number | null {
+	let top = Infinity;
+	for (const el of controls) {
+		const c = el.getBoundingClientRect();
+		if (c.height > EXPANDED_HEIGHT) return null;
+		top = Math.min(top, c.top);
+	}
 	return top;
 }
 
@@ -90,7 +83,7 @@ export function maskFadeTop(root: HTMLElement): number {
 }
 
 /**
- * Keeps the notepad clear of whatever covers its bottom on phones and tablets:
+ * Keeps the notepad clear of what covers its bottom on phones and tablets:
  *  - the on-screen keyboard (iOS lays it over the page), read from the visual viewport, Obsidian's
  *    --keyboard-height and the app's keyboard events, whichever reports it;
  *  - Obsidian's sidebar controls (view switcher, file info) and the fade it draws above them.
@@ -101,6 +94,8 @@ export class BottomInset {
 	private frame = 0;
 	/** Keyboard height from the app's keyboard events (0 when hidden or not reported). */
 	private eventKeyboard = 0;
+	private ro: ResizeObserver | null = null;
+	private observed = new WeakSet<HTMLElement>();
 	last: Record<string, number> = {};
 
 	constructor(
@@ -144,6 +139,7 @@ export class BottomInset {
 		this.owner.registerEvent(this.workspace.on("layout-change", check));
 		this.owner.registerEvent(this.workspace.on("active-leaf-change", check));
 		const ro = new ResizeObserver(check);
+		this.ro = ro;
 		ro.observe(this.root);
 		ro.observe(activeDocument.body);
 		// The drawer slides in after the view opens, and the keyboard animates: check again once settled.
@@ -164,8 +160,9 @@ export class BottomInset {
 			this.frame = 0;
 			this.update();
 		});
-		// Keyboard animations outlast one frame: measure again when they have finished.
+		// Keyboard and drawer animations outlast one frame: measure again once they have finished.
 		window.setTimeout(() => this.update(), 350);
+		window.setTimeout(() => this.update(), 900);
 	}
 
 	/** Keyboard height Obsidian publishes as a CSS variable on the body. */
@@ -177,18 +174,32 @@ export class BottomInset {
 		const r = this.root.getBoundingClientRect();
 		// Hidden or off screen (drawer closed): nothing to measure.
 		if (r.height === 0 || r.bottom <= 0 || r.top >= activeWindow.innerHeight) return;
+		const controls = drawerControls(this.root);
+		for (const el of controls) {
+			if (this.observed.has(el)) continue;
+			this.observed.add(el);
+			this.ro?.observe(el);
+		}
+		const controlsTop = drawerControlsTop(controls);
 		const ih = activeWindow.innerHeight;
 		const vv = this.vv;
 		const vvBottom = vv ? vv.offsetTop + vv.height : ih;
 		const kbHeight = Math.max(this.cssKeyboard(), this.eventKeyboard);
-		const keyboardTop = Math.min(vvBottom, kbHeight > 0 ? ih - kbHeight : ih);
+		// The keyboard only matters while the notepad is being typed in. Once it loses focus the keyboard is
+		// going away (or belongs to something else), and lingering keyboard values must not keep it shrunk.
+		const focused = this.root.contains(activeDocument.activeElement);
+		const keyboardTop = focused ? Math.min(vvBottom, kbHeight > 0 ? ih - kbHeight : ih) : ih;
 		const keyboardOpen = keyboardTop < ih - 40;
+		this.root.toggleClass("np-keyboard-open", keyboardOpen);
+		let visible = Math.min(r.bottom, keyboardTop);
+		if (!keyboardOpen) {
+			// The view switcher's list is open: keep the current layout; it re-measures when the list closes.
+			if (controlsTop === null) return;
+			visible = Math.min(visible, controlsTop - FADE_MARGIN, maskFadeTop(this.root));
+		}
 		// Padding sits inside the element, so its edges don't move as we pad it.
-		let visible = uncoveredBottom(this.root, Math.min(r.bottom, keyboardTop));
-		if (!keyboardOpen) visible = Math.min(visible, drawerControlsTop(this.root) - FADE_MARGIN, maskFadeTop(this.root));
 		const inset = Math.max(0, Math.round(r.bottom - visible));
-		this.root.toggleClass("np-keyboard-open", keyboardOpen && this.root.contains(activeDocument.activeElement));
-		this.last = { innerHeight: ih, vvBottom: Math.round(vvBottom), cssKeyboard: this.cssKeyboard(), eventKeyboard: this.eventKeyboard, keyboardTop: Math.round(keyboardTop), rootBottom: Math.round(r.bottom), controlsTop: Math.round(drawerControlsTop(this.root)), maskTop: Math.round(maskFadeTop(this.root)), inset };
+		this.last = { innerHeight: ih, vvBottom: Math.round(vvBottom), cssKeyboard: this.cssKeyboard(), eventKeyboard: this.eventKeyboard, focused: focused ? 1 : 0, keyboardTop: Math.round(keyboardTop), rootBottom: Math.round(r.bottom), controlsTop: controlsTop === null ? -1 : Math.round(controlsTop), maskTop: Math.round(maskFadeTop(this.root)), inset };
 		this.apply(inset);
 	}
 
