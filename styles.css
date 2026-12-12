@@ -928,8 +928,8 @@ body.is-mobile .notepad-sidebar .np-file-more { opacity: 1; }
 .notepad-sidebar .np-editor .cm-minimap-overlay { background: var(--np-fg); opacity: 0.08; }
 .notepad-sidebar .np-editor .np-diff-gap-after { box-shadow: inset 0 -2px 0 rgb(var(--np-diff-chg)); }
 
-/* iPhone/iPad: the keyboard overlays the page. Shrink the notepad to the visible area above it. */
-.notepad-sidebar.is-keyboard-open {
+/* Phones and tablets: keep the notepad above the on-screen keyboard and Obsidian's floating sidebar controls. */
+.notepad-sidebar.has-bottom-inset {
 	box-sizing: border-box;
-	padding-bottom: var(--np-keyboard-inset, 0px) !important;
+	padding-bottom: var(--np-bottom-inset, 0px) !important;
 }

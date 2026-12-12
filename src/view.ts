@@ -60,7 +60,7 @@ import { LanguageModal, OpenFileModal, askSavePath, choose, prompt } from "./mod
 import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu, setCssVars } from "./ui";
 import { appInternals, menuDom } from "./internals";
-import { KeyboardInset } from "./keyboard";
+import { BottomInset } from "./bottom-inset";
 import { nonMarkdownProblems } from "./compat";
 import { appendToToday, buildDailyEntry, dailyNotesAvailable } from "./daily-note";
 
@@ -250,7 +250,7 @@ export class NotepadView extends ItemView {
 		this.applyMode();
 		this.updateStatus(true);
 
-		if (Platform.isMobile) new KeyboardInset(this, root, () => this.focusedEditor()).start();
+		if (Platform.isMobile) new BottomInset(this, root, this.app.workspace, () => this.focusedEditor()).start();
 
 		this.resizeObserver = new ResizeObserver(() => this.onResize());
 		this.resizeObserver.observe(this.bodyEl);
