@@ -254,8 +254,17 @@ export class NotepadView extends ItemView {
 		this.updateStatus(true);
 
 		if (Platform.isMobile) {
-			this.bottomInset = new BottomInset(this, root, this.app.workspace, () => this.focusedEditor());
-			this.bottomInset.start();
+			const inset = new BottomInset(this, root, this.app.workspace, () => this.focusedEditor());
+			this.bottomInset = inset;
+			// Like Obsidian's own editor toolbar: a button to put the keyboard away, shown while it's open.
+			const hide = this.bodyEl.createEl("button", { cls: "np-hide-keyboard clickable-icon", attr: { "aria-label": "Hide keyboard" } });
+			icon(hide, "keyboard-off", "chevron-down");
+			// pointerdown + preventDefault keeps the tap from moving focus (and the keyboard) first.
+			this.registerDomEvent(hide, "pointerdown", (e) => {
+				e.preventDefault();
+				inset.hideKeyboard();
+			});
+			inset.start();
 		}
 
 		this.resizeObserver = new ResizeObserver(() => this.onResize());

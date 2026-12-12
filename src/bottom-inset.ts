@@ -12,6 +12,7 @@ interface KeyboardListenerHandle {
 	remove: () => unknown;
 }
 interface CapacitorKeyboard {
+	hide?: () => unknown;
 	addListener: (
 		event: "keyboardWillShow" | "keyboardDidShow" | "keyboardWillHide" | "keyboardDidHide",
 		cb: (info?: { keyboardHeight?: number }) => void,
@@ -152,6 +153,7 @@ export class BottomInset {
 			timers.forEach((t) => window.clearTimeout(t));
 			if (this.frame) activeWindow.cancelAnimationFrame(this.frame);
 			this.apply(0);
+			this.root.removeClass("np-keyboard-open");
 		});
 		this.update();
 	}
@@ -185,6 +187,7 @@ export class BottomInset {
 		let visible = uncoveredBottom(this.root, Math.min(r.bottom, keyboardTop));
 		if (!keyboardOpen) visible = Math.min(visible, drawerControlsTop(this.root) - FADE_MARGIN, maskFadeTop(this.root));
 		const inset = Math.max(0, Math.round(r.bottom - visible));
+		this.root.toggleClass("np-keyboard-open", keyboardOpen && this.root.contains(activeDocument.activeElement));
 		this.last = { innerHeight: ih, vvBottom: Math.round(vvBottom), cssKeyboard: this.cssKeyboard(), eventKeyboard: this.eventKeyboard, keyboardTop: Math.round(keyboardTop), rootBottom: Math.round(r.bottom), controlsTop: Math.round(drawerControlsTop(this.root)), maskTop: Math.round(maskFadeTop(this.root)), inset };
 		this.apply(inset);
 	}
@@ -200,6 +203,19 @@ export class BottomInset {
 		if (!ed?.hasFocus) return;
 		ed.requestMeasure();
 		ed.dispatch({ effects: EditorView.scrollIntoView(ed.state.selection.main.head, { y: "nearest", yMargin: 32 }) });
+	}
+
+	/** Dismiss the on-screen keyboard: blur the editor (enough on iOS and Android) and ask the app to hide it. */
+	hideKeyboard() {
+		const active = activeDocument.activeElement as HTMLElement | null;
+		if (active && this.root.contains(active) && typeof active.blur === "function") active.blur();
+		try {
+			void Promise.resolve(capacitorKeyboard()?.hide?.()).catch(() => undefined);
+		} catch {
+			/* older app builds without Keyboard.hide */
+		}
+		this.root.removeClass("np-keyboard-open");
+		this.schedule();
 	}
 
 	/** Plain-text description of the mobile layout, for bug reports. */
