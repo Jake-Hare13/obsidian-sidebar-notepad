@@ -396,6 +396,7 @@ Search for "Notepad Sidebar" in the command palette. You can assign your own hot
 - Close current tab
 - Toggle split view
 - Next tab / Previous tab
+- Copy mobile layout report (for bug reports). On a phone, copies the notepad's layout measurements so you can paste them into an issue.
 
 ## Where your data lives
 

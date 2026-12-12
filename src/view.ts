@@ -108,6 +108,9 @@ export class NotepadView extends ItemView {
 	private dividerEl!: HTMLElement;
 	private splitBtn!: HTMLElement;
 
+	/** Mobile only: keeps the notepad clear of the keyboard and Obsidian's drawer controls. */
+	bottomInset: BottomInset | null = null;
+
 	get editor(): EditorView | null {
 		return this.pane?.editor ?? null;
 	}
@@ -250,7 +253,10 @@ export class NotepadView extends ItemView {
 		this.applyMode();
 		this.updateStatus(true);
 
-		if (Platform.isMobile) new BottomInset(this, root, this.app.workspace, () => this.focusedEditor()).start();
+		if (Platform.isMobile) {
+			this.bottomInset = new BottomInset(this, root, this.app.workspace, () => this.focusedEditor());
+			this.bottomInset.start();
+		}
 
 		this.resizeObserver = new ResizeObserver(() => this.onResize());
 		this.resizeObserver.observe(this.bodyEl);

@@ -101,6 +101,16 @@ export default class NotepadSidebarPlugin extends Plugin {
 				if (v) await v.closeTab(v.activeTab.id);
 			},
 		});
+		this.addCommand({
+			id: "copy-mobile-layout-report",
+			name: "Copy mobile layout report (for bug reports)",
+			callback: async () => {
+				const view = await this.activateView();
+				const report = view?.bottomInset?.report(this.manifest.version) ?? `Notepad Sidebar ${this.manifest.version}: not on mobile`;
+				await navigator.clipboard.writeText(report);
+				new Notice("Mobile layout report copied");
+			},
+		});
 		this.addCommand({ id: "toggle-split", name: "Toggle split view", callback: async () => (await this.activateView())?.toggleSplit() });
 		this.addCommand({ id: "next-tab", name: "Next tab", callback: async () => (await this.activateView())?.cycleTab(1) });
 		this.addCommand({ id: "prev-tab", name: "Previous tab", callback: async () => (await this.activateView())?.cycleTab(-1) });

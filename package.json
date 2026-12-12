@@ -1,6 +1,6 @@
 {
   "name": "obsidian-sidebar-notepad",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "Notepad++-style tabbed scratchpad for the Obsidian sidebar",
   "main": "main.js",
   "scripts": {
