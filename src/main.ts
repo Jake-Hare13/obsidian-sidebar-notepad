@@ -239,8 +239,7 @@ export default class NotepadSidebarPlugin extends Plugin {
 			await leaf.setViewState({ type: VIEW_TYPE_NOTEPAD, active: true });
 		}
 		await workspace.revealLeaf(leaf);
-		const anyLeaf = leaf as WorkspaceLeaf & { loadIfDeferred?: () => Promise<void> };
-		if (anyLeaf.loadIfDeferred) await anyLeaf.loadIfDeferred();
+		await leaf.loadIfDeferred();
 		return leaf.view instanceof NotepadView ? leaf.view : null;
 	}
 
