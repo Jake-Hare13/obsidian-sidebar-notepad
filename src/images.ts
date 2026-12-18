@@ -65,30 +65,70 @@ function isImagePath(p: string): boolean {
 	return IMAGE_EXTENSIONS.includes(ext);
 }
 
+/**
+ * When a picture changes size (loads, or fits a resized pane), the editor has to re-read its line's height.
+ * CodeMirror only does that after redrawing something, and in a short note the content area's height
+ * (which fills the pane) doesn't change, so asking it to re-measure isn't enough. Bumping `rev` makes the
+ * widgets unequal; updateDOM then keeps the existing element, so nothing reloads, but the line counts as
+ * redrawn and gets measured.
+ */
+const sizeChanged = new WeakMap<EditorView, number>();
+function onImageResize(view: EditorView) {
+	if (sizeChanged.has(view)) return;
+	sizeChanged.set(
+		view,
+		window.setTimeout(() => {
+			sizeChanged.delete(view);
+			if (view.dom.isConnected) view.dispatch({ effects: refreshImages.of(null) });
+		}, 0),
+	);
+}
+
+/** Size observers, keyed by the widget element (which outlives a single widget object via updateDOM). */
+const observers = new WeakMap<HTMLElement, ResizeObserver>();
+
 class ImageWidget extends WidgetType {
 	constructor(
 		readonly src: string,
 		readonly alt: string,
 		readonly width: number | undefined,
+		readonly rev: number,
 	) {
 		super();
 	}
 	eq(other: ImageWidget) {
-		return other.src === this.src && other.width === this.width;
+		return other.src === this.src && other.width === this.width && other.rev === this.rev;
+	}
+	updateDOM(dom: HTMLElement) {
+		// Same picture, new revision: keep the element (and its observer) as is.
+		const img = dom.querySelector("img");
+		return !!img && img.getAttribute("src") === this.src && (img.style.getPropertyValue("--np-image-width") || "") === (this.width ? `${this.width}px` : "");
 	}
 	toDOM(view: EditorView) {
 		const wrap = createSpan({ cls: "np-inline-image" });
 		const img = wrap.createEl("img", { attr: { src: this.src, alt: this.alt, draggable: "false" } });
 		if (this.width) img.setCssProps({ "--np-image-width": `${this.width}px` });
-		// The line grows once the picture has loaded: let the editor re-measure.
-		img.addEventListener("load", () => view.requestMeasure());
+		// The line's height follows the picture (loading, fitting the pane, resizing): keep line numbers in step.
+		let last = -1;
+		const ro = new ResizeObserver(() => {
+			const h = img.offsetHeight;
+			if (h === last) return;
+			last = h;
+			onImageResize(view);
+		});
+		ro.observe(img);
+		observers.set(wrap, ro);
 		img.addEventListener("error", () => {
 			wrap.empty();
 			wrap.addClass("is-missing");
 			wrap.setText(`Image not found: ${this.alt}`);
-			view.requestMeasure();
+			onImageResize(view);
 		});
 		return wrap;
+	}
+	destroy(dom: HTMLElement) {
+		observers.get(dom)?.disconnect();
+		observers.delete(dom);
 	}
 	get estimatedHeight() {
 		return 160;
@@ -107,6 +147,7 @@ export function resolveImage(app: App, e: ImageEmbed, sourcePath: string): strin
 
 /** Inline image previews for one tab. `sourcePath` is the tab's file (links resolve relative to it). */
 export function inlineImagesExtension(app: App, sourcePath: () => string): Extension {
+	let rev = 0;
 	const build = (view: EditorView): DecorationSet => {
 		const { state } = view;
 		const sel = state.selection.ranges;
@@ -119,7 +160,7 @@ export function inlineImagesExtension(app: App, sourcePath: () => string): Exten
 				if (sel.some((r) => r.from <= e.to && r.to >= e.from)) continue;
 				const src = resolveImage(app, e, sourcePath());
 				if (!src) continue;
-				decos.push(Decoration.replace({ widget: new ImageWidget(src, e.target, e.width) }).range(e.from, e.to));
+				decos.push(Decoration.replace({ widget: new ImageWidget(src, e.target, e.width, rev) }).range(e.from, e.to));
 			}
 		}
 		return Decoration.set(decos, true);
@@ -131,7 +172,10 @@ export function inlineImagesExtension(app: App, sourcePath: () => string): Exten
 				const gutters = v.dom.querySelector<HTMLElement>(".cm-gutters")?.offsetWidth ?? 0;
 				return Math.max(80, v.scrollDOM.clientWidth - gutters - 24);
 			},
-			write: (w, v) => v.dom.setCssProps({ "--np-image-max-width": `${w}px` }),
+			write: (w, v) => {
+				if (v.dom.style.getPropertyValue("--np-image-max-width") === `${w}px`) return;
+				v.dom.setCssProps({ "--np-image-max-width": `${w}px` });
+			},
 		});
 	const plugin = ViewPlugin.fromClass(
 		class {
@@ -141,6 +185,7 @@ export function inlineImagesExtension(app: App, sourcePath: () => string): Exten
 				fitWidth(view);
 			}
 			update(u: ViewUpdate) {
+				if (u.transactions.some((t) => t.effects.some((e) => e.is(refreshImages)))) rev++;
 				if (u.docChanged || u.viewportChanged || u.selectionSet || u.transactions.some((t) => t.effects.some((e) => e.is(refreshImages))))
 					this.decorations = build(u.view);
 				if (u.geometryChanged) fitWidth(u.view);
