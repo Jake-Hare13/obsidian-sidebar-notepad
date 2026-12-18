@@ -1,4 +1,4 @@
-import { Component, ItemView, Keymap, MarkdownRenderer, Notice, Platform, Scope, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
+import { Component, ItemView, Keymap, MarkdownRenderer, Notice, Platform, Scope, TAbstractFile, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Compartment, EditorState, Extension, Prec } from "@codemirror/state";
 import {
 	EditorView,
@@ -37,7 +37,7 @@ import {
 	urlDecode,
 	urlEncode,
 } from "./edit-tools";
-import { STYLE_COUNT, clearStyle, jumpToStyled, styleCounts, styleToken, styleTokensExtension, styleTokensField } from "./style-tokens";
+import { STYLE_COUNT, clearSlot, clearStyle, jumpToStyled, styleCounts, styleToken, styleTokensExtension, styleTokensField } from "./style-tokens";
 import {
 	bookmarkMatchingLines,
 	bookmarkedLines,
@@ -61,6 +61,7 @@ import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu, setCssVars } from "./ui";
 import { appInternals, menuDom } from "./internals";
 import { BottomInset } from "./bottom-inset";
+import { IMAGE_EXTENSIONS, imageEventHandlers, inlineImagesExtension, refreshImages } from "./images";
 import { nonMarkdownProblems } from "./compat";
 import { appendToToday, buildDailyEntry, dailyNotesAvailable } from "./daily-note";
 
@@ -133,6 +134,7 @@ export class NotepadView extends ItemView {
 		readOnly: new Compartment(),
 		complete: new Compartment(),
 		minimap: new Compartment(),
+		images: new Compartment(),
 	};
 	findAll!: FindAllPanel;
 	private toolsBtn!: HTMLElement;
@@ -266,6 +268,14 @@ export class NotepadView extends ItemView {
 			});
 			inset.start();
 		}
+
+		// Inline images: re-resolve when an image file appears, moves or goes away.
+		const onImageChange = (f: TAbstractFile) => {
+			if (f instanceof TFile && IMAGE_EXTENSIONS.includes(f.extension.toLowerCase())) this.refreshInlineImages();
+		};
+		this.registerEvent(this.app.vault.on("create", onImageChange));
+		this.registerEvent(this.app.vault.on("rename", onImageChange));
+		this.registerEvent(this.app.vault.on("delete", onImageChange));
 
 		this.resizeObserver = new ResizeObserver(() => this.onResize());
 		this.resizeObserver.observe(this.bodyEl);
@@ -466,6 +476,7 @@ export class NotepadView extends ItemView {
 						showOverlay: "mouse-over" as const,
 				  }))
 				: [],
+			images: s.inlineImages ? inlineImagesExtension(this.app, () => tab.filePath ?? "") : [],
 		};
 	}
 
@@ -496,6 +507,8 @@ export class NotepadView extends ItemView {
 				this.c.readOnly.of(x.readOnly),
 				this.c.complete.of(x.complete),
 				this.c.minimap.of(x.minimap),
+				this.c.images.of(x.images),
+				imageEventHandlers(this.app, () => tab.filePath ?? "", (e) => new Notice(`Couldn't save the image: ${e instanceof Error ? e.message : String(e)}`)),
 				styleTokensExtension(tab.styleTokens),
 				bookmarksExtension(tab.bookmarks),
 				diffField,
@@ -539,6 +552,10 @@ export class NotepadView extends ItemView {
 		this.reconfigurePane(this.pane, this.activeTab);
 		const st = this.splitTab;
 		if (this.other && st) this.reconfigurePane(this.other, st);
+	}
+
+	private refreshInlineImages() {
+		for (const p of [this.pane, this.other]) p?.editor?.dispatch({ effects: refreshImages.of(null) });
 	}
 
 	private reconfigurePane(pane: Pane, tab: NotepadTab) {
@@ -1766,12 +1783,17 @@ export class NotepadView extends ItemView {
 		if (!this.editor) return;
 		const slots = this.editor.state.field(styleTokensField);
 		const counts = styleCounts(this.editor.state);
+		const label = (text: string) => {
+			const one = text.replace(/\s+/g, " ").trim();
+			return `"${one.length > 24 ? one.slice(0, 24) + "…" : one}"`;
+		};
 		for (let i = 0; i < STYLE_COUNT; i++) {
-			const t = slots[i];
+			const list = slots[i];
+			const what = list.length === 1 ? label(list[0].text) : `${list.length} highlights`;
 			m.addItem((item) => {
 				item
 					.setSection(section)
-					.setTitle(t ? `Style ${i + 1}: "${t.text.length > 24 ? t.text.slice(0, 24) + "…" : t.text}" (${counts[i]})` : `Highlight with style ${i + 1}  (Alt+${i + 1})`)
+					.setTitle(list.length ? `Style ${i + 1}: ${what} (${counts[i]})  (Alt+${i + 1})` : `Highlight with style ${i + 1}  (Alt+${i + 1})`)
 					.setIcon("circle")
 					.onClick(() => this.withEditor((v) => void (styleToken(v, i) || new Notice("Put the cursor on a word or select some text first."))));
 				menuDom(item)?.addClass(`np-style-item-${i + 1}`);
@@ -1784,7 +1806,15 @@ export class NotepadView extends ItemView {
 			this.styleItems(m, "styles");
 			m.addItem((i) => i.setSection("nav").setTitle("Next highlighted").setIcon("arrow-down").onClick(() => this.withEditor((v) => jumpToStyled(v, 1))));
 			m.addItem((i) => i.setSection("nav").setTitle("Previous highlighted").setIcon("arrow-up").onClick(() => this.withEditor((v) => jumpToStyled(v, -1))));
-			m.addItem((i) => i.setSection("clear").setTitle("Clear highlight of this word").setIcon("eraser").onClick(() => this.withEditor((v) => clearStyle(v))));
+			m.addItem((i) => i.setSection("clear").setTitle("Clear this highlight").setIcon("eraser").onClick(() => this.withEditor((v) => clearStyle(v))));
+			const slots = this.editor?.state.field(styleTokensField) ?? [];
+			slots.forEach((list, n) => {
+				if (list.length)
+					m.addItem((i) => {
+						i.setSection("clear").setTitle(`Clear style ${n + 1}`).setIcon("circle-off").onClick(() => this.withEditor((v) => clearSlot(v, n)));
+						menuDom(i)?.addClass(`np-style-item-${n + 1}`);
+					});
+			});
 			m.addItem((i) => i.setSection("clear").setTitle("Clear all highlights  (Alt+0)").setIcon("x").onClick(() => this.withEditor((v) => clearStyle(v, true))));
 		});
 	}
@@ -1854,7 +1884,7 @@ export class NotepadView extends ItemView {
 		);
 		m.addItem((i) => i.setSection("clip").setTitle("Select all").setIcon("text-select").onClick(() => (selectAll(v), v.focus())));
 		this.styleItems(m, "styles");
-		m.addItem((i) => i.setSection("styles2").setTitle("Clear highlight of this word").setIcon("eraser").onClick(() => clearStyle(v)));
+		m.addItem((i) => i.setSection("styles2").setTitle("Clear this highlight").setIcon("eraser").onClick(() => clearStyle(v)));
 		m.addItem((i) => i.setSection("bm").setTitle("Toggle bookmark  (Ctrl+F2)").setIcon("bookmark").onClick(() => toggleBookmarks(v)));
 		m.addItem((i) => i.setSection("bm").setTitle("Go to line…  (Ctrl+G)").setIcon("corner-down-right").onClick(() => this.goToLine()));
 		m.addItem((i) => i.setSection("more").setTitle("More tools  ›").setIcon("wrench").onClick(() => window.setTimeout(() => this.showToolsMenu({ x: e.clientX, y: e.clientY }), 0)));

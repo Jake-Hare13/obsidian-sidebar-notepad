@@ -959,3 +959,24 @@ body.is-mobile .notepad-sidebar .np-file-more { opacity: 1; }
 	width: 22px;
 	height: 22px;
 }
+
+/* Inline images (![[photo.png]]): the picture replaces the link until the cursor is on it. */
+.notepad-sidebar .np-inline-image {
+	display: inline-block;
+	max-width: 100%;
+	vertical-align: bottom;
+	cursor: text;
+}
+.notepad-sidebar .np-inline-image img {
+	display: block;
+	width: var(--np-image-width, auto);
+	max-width: var(--np-image-max-width, 100%);
+	max-height: 420px;
+	margin: 4px 0;
+	border-radius: var(--radius-s);
+	object-fit: contain;
+}
+.notepad-sidebar .np-inline-image.is-missing {
+	color: var(--text-faint);
+	font-style: italic;
+}
