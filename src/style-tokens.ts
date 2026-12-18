@@ -13,37 +13,50 @@ export interface StyleToken {
 	caseSensitive: boolean;
 	wholeWord: boolean;
 }
-export type StyleSlots = (StyleToken | null)[];
+/** Per style, every word or passage highlighted with it (like Notepad++, marks accumulate until cleared). */
+export type StyleSlots = StyleToken[][];
 
-export const emptySlots = (): StyleSlots => Array.from({ length: STYLE_COUNT }, () => null);
+/** Longest passage that can be highlighted, and how many per style. */
+const MAX_TOKEN_LENGTH = 5000;
+const MAX_PER_STYLE = 200;
 
-export const setStyleToken = StateEffect.define<{ slot: number; token: StyleToken | null }>();
+export const emptySlots = (): StyleSlots => Array.from({ length: STYLE_COUNT }, () => []);
+
+/** Highlight tokens with a style. A token lives in one style at a time: restyling moves it. */
+export const addStyleTokens = StateEffect.define<{ slot: number; tokens: StyleToken[] }>();
+/** Remove tokens from whichever style holds them. */
+export const removeStyleTokens = StateEffect.define<StyleToken[]>();
+/** Empty one style. */
+export const clearStyleSlot = StateEffect.define<number>();
 export const setAllStyleTokens = StateEffect.define<StyleSlots>();
+
+const without = (list: StyleToken[], tokens: StyleToken[]) => list.filter((t) => !tokens.some((x) => sameToken(t, x)));
 
 export const styleTokensField = StateField.define<StyleSlots>({
 	create: emptySlots,
 	update(slots, tr) {
 		for (const e of tr.effects) {
 			if (e.is(setAllStyleTokens)) slots = normalize(e.value);
-			if (e.is(setStyleToken)) {
-				const next = slots.slice();
-				const { slot, token } = e.value;
-				// A token lives in one style at a time: restyling moves it.
-				if (token) for (let i = 0; i < next.length; i++) if (next[i] && sameToken(next[i]!, token)) next[i] = null;
-				next[slot] = token;
-				slots = next;
-			}
+			else if (e.is(addStyleTokens)) {
+				const { slot, tokens } = e.value;
+				slots = slots.map((list, i) => (i === slot ? [...without(list, tokens), ...tokens].slice(-MAX_PER_STYLE) : without(list, tokens)));
+			} else if (e.is(removeStyleTokens)) slots = slots.map((list) => without(list, e.value));
+			else if (e.is(clearStyleSlot)) slots = slots.map((list, i) => (i === e.value ? [] : list));
 		}
 		return slots;
 	},
 });
 
+/** Saved tab data: per style a list of tokens, or (before 1.4.7) a single token or null. */
 function normalize(v: unknown): StyleSlots {
 	const out = emptySlots();
-	if (Array.isArray(v))
-		(v as unknown[]).slice(0, STYLE_COUNT).forEach((t, i) => {
-			if (isStoredToken(t)) out[i] = { text: t.text, caseSensitive: !!t.caseSensitive, wholeWord: !!t.wholeWord };
-		});
+	if (!Array.isArray(v)) return out;
+	(v as unknown[]).slice(0, STYLE_COUNT).forEach((entry, i) => {
+		const list = Array.isArray(entry) ? (entry as unknown[]) : [entry];
+		for (const t of list)
+			if (isStoredToken(t) && out[i].length < MAX_PER_STYLE && !out[i].some((x) => sameToken(x, t as StyleToken)))
+				out[i].push({ text: t.text, caseSensitive: !!t.caseSensitive, wholeWord: !!t.wholeWord });
+	});
 	return out;
 }
 
@@ -97,17 +110,18 @@ const stylePlugin = ViewPlugin.fromClass(
 		}
 		build(view: EditorView): DecorationSet {
 			const slots = view.state.field(styleTokensField);
-			if (!slots.some(Boolean)) return Decoration.none;
+			if (!slots.some((l) => l.length)) return Decoration.none;
+			const doc = view.state.doc;
+			// Multi-line passages can start above or end below what's on screen: widen by their line count.
+			let span = 0;
+			for (const list of slots) for (const t of list) span = Math.max(span, t.text.split("\n").length - 1);
 			const ranges = [];
 			for (const { from, to } of view.visibleRanges) {
-				// Widen to whole lines so tokens spanning the edge of the viewport still match.
-				const a = view.state.doc.lineAt(from).from;
-				const b = view.state.doc.lineAt(to).to;
+				const a = doc.line(Math.max(1, doc.lineAt(from).number - span)).from;
+				const b = doc.line(Math.min(doc.lines, doc.lineAt(to).number + span)).to;
 				const text = view.state.sliceDoc(a, b);
-				for (let i = 0; i < slots.length; i++) {
-					const t = slots[i];
-					if (t) for (const r of findOccurrences(text, t, a)) ranges.push(marks[i].range(r.from, r.to));
-				}
+				for (let i = 0; i < slots.length; i++)
+					for (const t of slots[i]) for (const r of findOccurrences(text, t, a)) ranges.push(marks[i].range(r.from, r.to));
 			}
 			return Decoration.set(ranges, true);
 		}
@@ -119,38 +133,67 @@ export function styleTokensExtension(initial?: unknown) {
 	return [styleTokensField.init(() => normalize(initial)), stylePlugin];
 }
 
-/** The token a style command should use: the selection (single line), or the word at the cursor. */
+function tokenForRange(state: EditorState, from: number, to: number): StyleToken | null {
+	if (from === to) {
+		const w = state.wordAt(from);
+		return w ? { text: state.sliceDoc(w.from, w.to), caseSensitive: false, wholeWord: true } : null;
+	}
+	const text = state.sliceDoc(from, to);
+	if (!text.trim() || text.length > MAX_TOKEN_LENGTH) return null;
+	const word = state.wordAt(from);
+	return { text, caseSensitive: false, wholeWord: !!word && word.from === from && word.to === to };
+}
+
+/** The token for the main selection: the selected text (any number of lines), or the word at the cursor. */
 export function tokenAtCursor(state: EditorState): StyleToken | null {
 	const sel = state.selection.main;
-	if (!sel.empty) {
-		const text = state.sliceDoc(sel.from, sel.to);
-		if (!text.trim() || text.includes("\n") || text.length > 500) return null;
-		const word = state.wordAt(sel.from);
-		const isWord = !!word && word.from === sel.from && word.to === sel.to;
-		return { text, caseSensitive: false, wholeWord: isWord };
+	return tokenForRange(state, sel.from, sel.to);
+}
+
+/** One token per selection range (multiple cursors highlight several things at once). */
+export function tokensAtSelection(state: EditorState): StyleToken[] {
+	const out: StyleToken[] = [];
+	for (const r of state.selection.ranges) {
+		const t = tokenForRange(state, r.from, r.to);
+		if (t && !out.some((x) => sameToken(x, t))) out.push(t);
 	}
-	const w = state.wordAt(sel.head);
-	return w ? { text: state.sliceDoc(w.from, w.to), caseSensitive: false, wholeWord: true } : null;
+	return out;
 }
 
 export function styleToken(view: EditorView, slot: number): boolean {
-	const token = tokenAtCursor(view.state);
-	if (!token) return false;
-	view.dispatch({ effects: setStyleToken.of({ slot, token }) });
+	const tokens = tokensAtSelection(view.state);
+	if (!tokens.length) return false;
+	view.dispatch({ effects: addStyleTokens.of({ slot, tokens }) });
 	return true;
 }
 
-/** Clear the style of the token under the cursor (or all styles with `all`). */
+/**
+ * Clear highlights: everything with `all`; otherwise the selected/at-cursor tokens if styled, else whatever
+ * highlighted passage the cursor sits in.
+ */
 export function clearStyle(view: EditorView, all = false): boolean {
-	const slots = view.state.field(styleTokensField);
+	const state = view.state;
+	const slots = state.field(styleTokensField);
 	if (all) {
 		view.dispatch({ effects: setAllStyleTokens.of(emptySlots()) });
 		return true;
 	}
-	const token = tokenAtCursor(view.state);
-	const i = token ? slots.findIndex((t) => t && sameToken(t, token)) : -1;
-	if (i < 0) return false;
-	view.dispatch({ effects: setStyleToken.of({ slot: i, token: null }) });
+	const styled = slots.flat();
+	let hits = tokensAtSelection(state).filter((t) => styled.some((x) => sameToken(x, t)));
+	if (!hits.length) {
+		const head = state.selection.main.head;
+		const doc = state.doc.toString();
+		hits = styled.filter((t) => findOccurrences(doc, t).some((r) => r.from <= head && head <= r.to));
+	}
+	if (!hits.length) return false;
+	view.dispatch({ effects: removeStyleTokens.of(hits) });
+	return true;
+}
+
+/** Empty one style (all its highlights). */
+export function clearSlot(view: EditorView, slot: number): boolean {
+	if (!view.state.field(styleTokensField)[slot]?.length) return false;
+	view.dispatch({ effects: clearStyleSlot.of(slot) });
 	return true;
 }
 
@@ -159,8 +202,8 @@ export function jumpToStyled(view: EditorView, dir: 1 | -1, slot?: number): bool
 	const slots = view.state.field(styleTokensField);
 	const doc = view.state.doc.toString();
 	const all: { from: number; to: number }[] = [];
-	slots.forEach((t, i) => {
-		if (t && (slot === undefined || slot === i)) all.push(...findOccurrences(doc, t));
+	slots.forEach((list, i) => {
+		if (slot === undefined || slot === i) for (const t of list) all.push(...findOccurrences(doc, t));
 	});
 	if (!all.length) return false;
 	all.sort((a, b) => a.from - b.from);
@@ -170,8 +213,8 @@ export function jumpToStyled(view: EditorView, dir: 1 | -1, slot?: number): bool
 	return true;
 }
 
-/** Occurrence counts per slot, for menus. */
+/** Occurrence counts per style, for menus. */
 export function styleCounts(state: EditorState): number[] {
 	const doc = state.doc.toString();
-	return state.field(styleTokensField).map((t) => (t ? findOccurrences(doc, t).length : 0));
+	return state.field(styleTokensField).map((list) => list.reduce((n, t) => n + findOccurrences(doc, t).length, 0));
 }

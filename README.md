@@ -193,16 +193,19 @@ Open them from the **Tools** button (wrench) in the toolbar, by right-clicking i
 
 ### Highlight all occurrences (style tokens)
 
-Like Notepad++'s *Style All Occurrences of Token*, you can paint up to five words or phrases in five colours. Every occurrence in the tab is highlighted, so patterns jump out of logs, queries and configs.
+Like Notepad++'s *Style All Occurrences of Token*, you can paint words, phrases or whole blocks of lines in five colours. Each colour can hold as many highlights as you like, and every occurrence in the tab is highlighted, so patterns jump out of logs, queries and configs.
 
 ![Five highlight styles on a log file](docs/images/highlight-dark.png)
 
 **How to use it:**
 
 - **Highlight:** put the cursor on a word, or select a phrase, and press **Alt+1** to **Alt+5**. You can also right-click and pick a colour.
+- **Same colour, more words:** using a colour again adds to it; earlier highlights in that colour stay.
+- **Several lines:** select across lines (a stack trace, a config block) to highlight that whole passage wherever it repeats.
+- **Several at once:** with multiple cursors, each cursor's word or selection is highlighted in one go.
 - **Matching:** a single word matches whole words only and ignores case. A selected phrase (like `user=jdoe`) matches exactly where it appears.
 - **Moving a word:** highlighting a word again with another number moves it to that colour.
-- **Clearing:** *Clear highlight of this word* removes one; **Alt+0** clears them all.
+- **Clearing:** *Clear this highlight* removes the one under the cursor, *Clear style N* empties one colour, and **Alt+0** clears them all.
 - **Jumping:** *Tools → Highlight → Next / Previous highlighted* moves between highlighted words.
 - **Saved with the tab:** highlights come back after a restart.
 
