@@ -40,6 +40,7 @@ export interface NotepadSettings {
 	// Editor extras
 	wordCompletion: boolean;
 	showMinimap: boolean;
+	inlineImages: boolean;
 	defaultEol: "LF" | "CRLF";
 	// Daily note
 	dailyHeading: string;
@@ -75,6 +76,7 @@ export const DEFAULT_SETTINGS: NotepadSettings = {
 	showFormatTips: true,
 	wordCompletion: true,
 	showMinimap: false,
+	inlineImages: true,
 	defaultEol: "LF",
 	dailyHeading: "",
 	dailyAddHeader: true,
@@ -261,6 +263,11 @@ export class NotepadSettingTab extends PluginSettingTab {
 		toggle("Status bar", "Show cursor position, counts and language picker under the editor.", "showStatusBar");
 		toggle("Word completion", "Suggest words already in the tab as you type (Ctrl+Space to ask). Like Notepad++ auto-completion.", "wordCompletion");
 		toggle("Minimap", "Show a zoomed-out overview of the tab on the right edge. Best in a wide pane.", "showMinimap");
+		toggle(
+			"Show images inline",
+			"Show pictures in place of image links like ![[photo.png]]. Put the cursor on one to edit the link. Pasted or dropped images are saved to your attachment folder either way.",
+			"inlineImages",
+		);
 		new Setting(containerEl)
 			.setName("Line endings for new tabs")
 			.setDesc("Files you open keep their own line endings; change them from the status bar.")

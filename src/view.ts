@@ -1,4 +1,4 @@
-import { Component, ItemView, Keymap, MarkdownRenderer, Notice, Platform, Scope, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
+import { Component, ItemView, Keymap, MarkdownRenderer, Notice, Platform, Scope, TAbstractFile, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Compartment, EditorState, Extension, Prec } from "@codemirror/state";
 import {
 	EditorView,
@@ -61,6 +61,7 @@ import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu, setCssVars } from "./ui";
 import { appInternals, menuDom } from "./internals";
 import { BottomInset } from "./bottom-inset";
+import { IMAGE_EXTENSIONS, imageEventHandlers, inlineImagesExtension, refreshImages } from "./images";
 import { nonMarkdownProblems } from "./compat";
 import { appendToToday, buildDailyEntry, dailyNotesAvailable } from "./daily-note";
 
@@ -133,6 +134,7 @@ export class NotepadView extends ItemView {
 		readOnly: new Compartment(),
 		complete: new Compartment(),
 		minimap: new Compartment(),
+		images: new Compartment(),
 	};
 	findAll!: FindAllPanel;
 	private toolsBtn!: HTMLElement;
@@ -266,6 +268,14 @@ export class NotepadView extends ItemView {
 			});
 			inset.start();
 		}
+
+		// Inline images: re-resolve when an image file appears, moves or goes away.
+		const onImageChange = (f: TAbstractFile) => {
+			if (f instanceof TFile && IMAGE_EXTENSIONS.includes(f.extension.toLowerCase())) this.refreshInlineImages();
+		};
+		this.registerEvent(this.app.vault.on("create", onImageChange));
+		this.registerEvent(this.app.vault.on("rename", onImageChange));
+		this.registerEvent(this.app.vault.on("delete", onImageChange));
 
 		this.resizeObserver = new ResizeObserver(() => this.onResize());
 		this.resizeObserver.observe(this.bodyEl);
@@ -466,6 +476,7 @@ export class NotepadView extends ItemView {
 						showOverlay: "mouse-over" as const,
 				  }))
 				: [],
+			images: s.inlineImages ? inlineImagesExtension(this.app, () => tab.filePath ?? "") : [],
 		};
 	}
 
@@ -496,6 +507,8 @@ export class NotepadView extends ItemView {
 				this.c.readOnly.of(x.readOnly),
 				this.c.complete.of(x.complete),
 				this.c.minimap.of(x.minimap),
+				this.c.images.of(x.images),
+				imageEventHandlers(this.app, () => tab.filePath ?? "", (e) => new Notice(`Couldn't save the image: ${e instanceof Error ? e.message : String(e)}`)),
 				styleTokensExtension(tab.styleTokens),
 				bookmarksExtension(tab.bookmarks),
 				diffField,
@@ -539,6 +552,10 @@ export class NotepadView extends ItemView {
 		this.reconfigurePane(this.pane, this.activeTab);
 		const st = this.splitTab;
 		if (this.other && st) this.reconfigurePane(this.other, st);
+	}
+
+	private refreshInlineImages() {
+		for (const p of [this.pane, this.other]) p?.editor?.dispatch({ effects: refreshImages.of(null) });
 	}
 
 	private reconfigurePane(pane: Pane, tab: NotepadTab) {

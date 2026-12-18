@@ -219,6 +219,17 @@ The colours (turquoise, orange, yellow, purple, green) match Notepad++'s default
 
 Separately, selecting any text also faintly highlights its other occurrences automatically, like Notepad++'s *Smart Highlighting*.
 
+### Images
+
+Paste or drop a picture into any tab (plain text, Markdown or code) and it shows right in the line, like Obsidian's live preview.
+
+- **Pasting:** the picture is saved to your vault's attachment folder (*Settings → Files and links*), and a link like `![[Pasted image 20261218124501.png]]` goes on the line.
+- **Editing the link:** put the cursor on a picture to see its link; move away and the picture comes back.
+- **Size:** add a width, `![[photo.png|300]]`. Pictures never get wider than the pane.
+- **Link styles:** `![[file.png]]`, `![alt](path/to/file.png)` and web images (`![](https://…)`) all show.
+- **Your files stay text:** the note only holds the link, so it stays small, syncs normally, and `.md` notes show the same pictures in Obsidian's own editor.
+- **Turning it off:** use *Show images inline* in settings. Pasted pictures are still saved and linked.
+
 ### Bookmarks
 
 - **Ctrl/Cmd+F2** (or clicking the gutter left of the line numbers) toggles a bookmark. **F2 / Shift+F2** jump to the next / previous bookmark.
